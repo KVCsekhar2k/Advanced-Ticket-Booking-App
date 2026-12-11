@@ -39,7 +39,7 @@ try {
   const nav = mobile.getByRole('navigation',{name:'Main navigation'});
   await nav.getByRole('link',{name:'Explore'}).click();
   await mobile.getByRole('heading',{name:'Explore live experiences'}).waitFor();
-  assert.equal(await nav.getByRole('link',{name:'Explore'}).getAttribute('aria-current'),'page');
+  await nav.locator('a[aria-current=page]').filter({hasText:'Explore'}).waitFor();
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
   const admin = await browser.newPage();
   monitor(admin);
