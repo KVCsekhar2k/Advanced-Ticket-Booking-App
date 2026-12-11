@@ -23,16 +23,6 @@ export const bookings = (user,offset = 0) => query(`SELECT b.id,b.total,b.cancel
 export const wallet = async user => (await query('SELECT balance FROM wallets WHERE user_id=?',[user]))[0];
 export const ledger = (user,offset = 0) => query('SELECT * FROM wallet_transactions WHERE user_id=? ORDER BY id DESC LIMIT 100 OFFSET ?',[user,offset]);
 export const ledgerItem = async (user,id) => (await query('SELECT * FROM wallet_transactions WHERE user_id=? AND id=?',[user,id]))[0];
-export const insertPayment = (id,user,reservation,amount,order) => query(
-  'INSERT INTO payments(id,user_id,reservation_id,amount,provider_order) VALUES (?,?,?,?,?)',[id,user,reservation,amount,order]
-);
-
-export const pendingPayments = () => query(`
-  SELECT id,provider_order FROM payments WHERE status='pending' AND next_check_at<=UTC_TIMESTAMP(3)
-  AND created_at>=UTC_TIMESTAMP(3)-INTERVAL 7 DAY ORDER BY next_check_at LIMIT 10`);
-export const deferPaymentCheck = id => query(`
-  UPDATE payments SET next_check_at=TIMESTAMPADD(MINUTE,10,UTC_TIMESTAMP(3)) WHERE id=?`,[id]);
-
 export const reservationSeats = (id) => query(`SELECT s.row_label,s.seat_number,i.price FROM inventory i
   JOIN seats s ON s.id=i.seat_id WHERE i.reservation_id=? ORDER BY s.row_label,s.seat_number`,[id]);
 

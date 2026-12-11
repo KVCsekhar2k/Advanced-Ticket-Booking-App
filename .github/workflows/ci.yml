@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Verify the manual SQL import file matches the migrations
+        run: node database/export.js | diff -u database/seatbooking.sql -
       - name: Start native dependencies
         run: |
           sudo apt-get update

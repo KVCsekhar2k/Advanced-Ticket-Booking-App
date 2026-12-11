@@ -1,6 +1,7 @@
 import { send } from './api.js';
 import * as repo from '../repositories/admin.js';
 import * as admin from '../services/admin.js';
+import { uploadPoster } from '../services/posters.js';
 import { requireFound } from '../services/errors.js';
 
 export const list = table => send(req => repo.list(table,req.input.query.offset));
@@ -24,3 +25,12 @@ export const userStatus = update('user.status',admin.userStatus);
 export const setSettings = update('settings.update',repo.updateSettings);
 export const validateTicket = send(async req =>
   requireFound(await repo.ticketByToken(req.input.body.token),'Ticket not found'));
+
+export const posterUpload = send(req => uploadPoster(req.body));
+export const showOptions = send(repo.showOptions);
+export const editSchedule = events => send(async req => {
+  const id = req.input.params.id;
+  const result = await admin.mutate(req.user.id,'schedule.update',{...req.input.body,id},admin.reschedule);
+  events.inventoryChanged(id);
+  return result;
+});

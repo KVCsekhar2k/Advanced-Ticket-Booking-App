@@ -37,15 +37,7 @@ export const updateProfile = send(async req => {
   return account.profile(req.user.id);
 });
 export const cities = send(catalog.cities);
-export const list = (redis,category) => send(async req => {
-  const filters = {...req.input.query,category};
-  const key = 'catalog:' + JSON.stringify(filters);
-  const cached = await redis.get(key).catch(() => null);
-  if (cached) return JSON.parse(cached);
-  const rows = await catalog.listings(filters);
-  await redis.set(key,JSON.stringify(rows),{EX:20}).catch(() => {});
-  return rows;
-});
+export const list = category => send(req => catalog.listings({...req.input.query,category}));
 export const detail = category => send(async req => requireFound(await catalog.listing(category,req.input.params.id)));
 export const venue = send(async req => requireFound(await catalog.venue(req.input.params.id)));
 export const schedules = send(req => catalog.schedules(req.input.params.id));
@@ -70,7 +62,7 @@ export const ticket = send(async req => {
 export const wallet = send(req => repo.wallet(req.user.id));
 export const ledger = send(req => repo.ledger(req.user.id,req.input.query.offset));
 export const ledgerItem = send(async req => requireFound(await repo.ledgerItem(req.user.id,req.input.params.id)));
-export const order = send(req => payments.createOrder(req.user.id,req.input.body));
+
 
 export function realtime(io) {
   const seatEvent = (row,event) => io.to('schedule:'+row.schedule_id).emit(event,{scheduleId:row.schedule_id});
@@ -80,15 +72,7 @@ export function realtime(io) {
     privateEvent(row.user_id,'booking:confirmed',{id:row.id});
     privateEvent(row.user_id,'notification:new');
   };
-  const settled = result => {
-    if (result?.booking) confirmed(result.booking);
-    if (result?.status === 'credited') {
-      privateEvent(result.userId,'wallet:updated');
-      privateEvent(result.userId,'notification:new');
-    }
-  };
   return {
-    settled,
     reserve:send(async req => {
       const row = await booking.reserve(req.user.id,req.input.body);
       seatEvent(row,'seats:locked');
@@ -113,15 +97,20 @@ export function realtime(io) {
       privateEvent(req.user.id,'notification:new');
       return row;
     }),
-    verify:send(async req => {
-      const result = await payments.verify(req.user.id,req.input.body);
-      settled(result);
-      return result;
+    demoPay:send(async req => {
+      const row = await payments.demoBooking(req.user.id,req.input.body.reservationId);
+      confirmed(row);
+      return row;
     }),
-    webhook:send(async req => {
-      settled(await payments.webhook(req.body,req.get('x-razorpay-signature')));
-      return {ok:true};
+    topup:send(async req => {
+      const row = await payments.demoTopup(req.user.id,req.input.body);
+      privateEvent(req.user.id,'wallet:updated');
+      privateEvent(req.user.id,'notification:new');
+      return row;
     }),
+    inventoryChanged(id) {
+      io.to('schedule:'+id).emit('seats:changed',{scheduleId:id});
+    },
     expired(row) {
       seatEvent(row,'seats:released');
       privateEvent(row.user_id,'reservation:expired',{id:row.id});

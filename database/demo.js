@@ -24,7 +24,8 @@ try {
       const {insertId:listingId} = await q('INSERT INTO listings(category,title,description) VALUES (?,?,?)',
         [category,title,description]);
       const startsAt = new Date(Date.now()+(index+2)*86400000).toISOString().slice(0,23).replace('T',' ');
-      await createSchedule(q,{listingId,hallId:hall,startsAt,price:35000+index*10000});
+      const endsAt = new Date(Date.parse(startsAt.replace(' ','T')+'Z')+7200000).toISOString().slice(0,23).replace('T',' ');
+      await createSchedule(q,{listingId,hallId:hall,startsAt,endsAt,price:35000+index*10000});
     }
   });
   console.log('Demo catalog ready.');

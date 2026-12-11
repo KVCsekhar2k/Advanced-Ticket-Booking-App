@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {FiActivity,FiCalendar,FiCreditCard,FiGrid,FiLogOut,FiMapPin,FiSettings,FiUsers} from 'react-icons/fi';
-import {api,money,useRequest,when} from '../shared/client.js';
+import {api,money,useRequest,utc,when} from '../shared/client.js';
 import {AccountForm,Status} from '../shared/ui.jsx';
 import '../shared/style.css';
 
@@ -72,31 +72,120 @@ function Module({page}) {
     ]}
     path="/admin/settings" method="PATCH" onDone={reload}/>}</>;
   const listing = categories.includes(page);
-  const mutation = listing ? [
-    ['title','Title'],['description','Description','textarea'],['imageUrl','Poster URL','url','',false]
-  ] : ({
+  const mutation = ({
     venues:[['name','Venue name'],['city','City'],['address','Address']],
-    halls:[['name','Hall name'],['venueId','Venue ID','number']],
-    schedules:[['listingId','Listing ID','number'],['hallId','Hall ID','number'],['startsAt','Start time','datetime-local'],['price','Price in paise','number']]
+    halls:[['name','Hall name'],['venueId','Venue ID','number']]
   })[page];
+  const done = () => { edit(null); reload(); };
   return <>
-    {mutation && <Operation title={'Create '+({movies:'movie',events:'event',concerts:'concert',venues:'venue',halls:'hall',schedules:'schedule'})[page]}
+    {listing && <ListingForm key={editing?.id ?? 'new'} category={page} item={editing} onDone={done} onCancel={() => edit(null)}/>}
+    {page === 'schedules' && <ShowForm key={editing?.id ?? 'new'} item={editing} onDone={done} onCancel={() => edit(null)}/>}
+    {mutation && <Operation title={page === 'venues' ? 'Create venue' : 'Create hall'}
       fields={mutation} path={'/admin/'+page} onDone={reload}/>}
     {page === 'halls' && <Operation title="Add a row of seats" fields={[
       ['hallId','Hall ID','number'],['row','Row label'],['first','First seat number','number',1],['count','Number of seats','number']
     ]} path={data => '/admin/halls/'+data.hallId+'/seats'} onDone={reload}/>}
-    {listing && editing && <Operation key={editing.id} title={'Edit '+editing.title} fields={[
-      ['title','Title','text',editing.title],['description','Description','textarea',editing.description],
-      ['imageUrl','Poster URL','url',editing.image_url,false],['archived','Archived','checkbox',!!editing.archived]
-    ]} path={'/admin/'+page+'/'+editing.id} method="PATCH" onDone={() => { edit(null); reload(); }}/>}
     <Status request={request} empty="No records to display."/>
-    {rows?.length > 0 && <Table rows={rows} render={listing ? row => <button onClick={() => edit(row)}>Edit</button> :
+    {rows?.length > 0 && <Table rows={rows} render={listing || page === 'schedules' ? row => <button disabled={page === 'schedules' && utc(row.starts_at) <= Date.now()} onClick={() => edit(row)}>Edit</button> :
       page === 'users' ? row => row.role === 'customer' && <RecordAction
         label={row.active ? 'Disable' : 'Enable'} path={'/admin/users/'+row.id+'/status'} body={{active:!row.active}} onDone={reload}/> : null}/>}
     {page !== 'reports' && <div className="actions">
       {offset > 0 && <button onClick={() => setOffset(offset-100)}>Previous</button>}
       {rows?.length === 100 && <button onClick={() => setOffset(offset+100)}>Next</button>}</div>}
   </>;
+}
+function ListingForm({category,item,onDone,onCancel}) {
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  async function save(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const file = values.get('poster');
+    setBusy(true); setMessage('');
+    try {
+      let imageUrl = String(values.get('imageUrl')).trim();
+      if (file.size) {
+        if (file.size > 2*1024*1024) throw new Error('Choose a poster under 2 MB');
+        const response = await fetch('/api/admin/posters',{method:'POST',headers:{'Content-Type':file.type},body:file});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        imageUrl = result.url;
+      }
+      const body = {title:values.get('title'),description:values.get('description'),imageUrl};
+      if (item) body.archived = values.has('archived');
+      await api('/admin/'+category+(item ? '/'+item.id : ''),{method:item ? 'PATCH' : 'POST',body});
+      form.reset();
+      setMessage('Listing saved.');
+      onDone();
+    } catch (error) { setMessage(error.message); } finally { setBusy(false); }
+  }
+  return <form className="panel operation" onSubmit={save}>
+    <h2>{item ? 'Edit '+item.title : 'Create '+({movies:'movie',events:'event',concerts:'concert'})[category]}</h2>
+    <div className="form-grid">
+      <label>Title<input name="title" defaultValue={item?.title} required maxLength="180"/></label>
+      <label>Description<textarea name="description" defaultValue={item?.description} required maxLength="10000"/></label>
+      <label>Upload poster<input name="poster" type="file" accept="image/jpeg,image/png,image/webp"/></label>
+      <label>Poster URL<input name="imageUrl" defaultValue={item?.image_url} placeholder="https://…"/></label>
+    </div>
+    {item?.image_url && <img className="poster-preview" src={item.image_url} alt="Current listing poster"/>}
+    {item && <label className="actions"><input name="archived" type="checkbox" defaultChecked={!!item.archived}/>Archived</label>}
+    <div className="actions"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save listing'}</button>
+      {item && <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>}
+      {message && <p role="status">{message}</p>}</div>
+  </form>;
+}
+function localInput(value) {
+  if (!value) return '';
+  const date = new Date(utc(value));
+  return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+function ShowForm({item,onDone,onCancel}) {
+  const options = useRequest(item ? null : '/admin/show-options');
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState('');
+  return <form className="panel operation" onSubmit={async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setBusy(true); setMessage('');
+    try {
+      const body = {
+        startsAt:new Date(data.get('startsAt')).toISOString(),endsAt:new Date(data.get('endsAt')).toISOString(),
+        price:Math.round(Number(data.get('price'))*100)
+      };
+      const count = data.get('seatCount');
+      if (count && (!item || Number(count) !== Number(item.seat_count))) body.seatCount = Number(count);
+      if (!item) {
+        body.listingId = Number(data.get('listingId'));
+        body.hallId = Number(data.get('hallId'));
+      }
+      await api('/admin/schedules'+(item ? '/'+item.id : ''),{method:item ? 'PATCH' : 'POST',body});
+      form.reset(); setMessage('Show saved.'); onDone();
+    } catch (error) { setMessage(error.message); } finally { setBusy(false); }
+  }}>
+    <h2>{item ? 'Edit show · '+item.title : 'Create show'}</h2>
+    <Status request={options}/>
+    {item && <p>{item.hall}</p>}
+    <div className="form-grid">
+      {!item && <>
+        <label>Listing<select name="listingId" required defaultValue=""><option value="">Choose a listing</option>
+          {options.data?.listings.map(row => <option key={row.id} value={row.id}>{row.title} · {row.category}</option>)}</select></label>
+        <label>Hall<select name="hallId" required defaultValue=""><option value="">Choose a hall</option>
+          {options.data?.halls.map(row => <option key={row.id} value={row.id} disabled={!Number(row.capacity)}>
+            {row.venue} · {row.name} ({row.capacity} seats)</option>)}</select></label>
+      </>}
+      <label>Start time<input name="startsAt" type="datetime-local" defaultValue={localInput(item?.starts_at)} required/></label>
+      <label>End time<input name="endsAt" type="datetime-local" defaultValue={localInput(item?.ends_at)} required/></label>
+      <label>Ticket price (₹)<input name="price" type="number" min="0.01" max="10000" step="0.01"
+        defaultValue={item ? item.base_price/100 : ''} required/></label>
+      <label>Seats on sale<input name="seatCount" type="number" min="1" max="10000"
+        defaultValue={item?.seat_count ?? ''} placeholder="All hall seats"/></label>
+    </div>
+    <div className="actions"><button className="primary" disabled={busy || (!item && !options.data)}>{busy ? 'Saving…' : 'Save show'}</button>
+      {item && <button type="button" onClick={onCancel} disabled={busy}>Cancel</button>}
+      {message && <p role="status">{message}</p>}</div>
+  </form>;
 }
 function Dashboard({request}) {
   const reports = useRequest('/admin/reports');
@@ -123,7 +212,7 @@ function Reports({request}) {
 }
 function display(key,value) {
   if (value === null || value === '') return '—';
-  if (['balance','balance_after','amount','price','total','revenue'].includes(key)) return money(value);
+  if (['balance','balance_after','amount','price','total','revenue','base_price'].includes(key)) return money(value);
   if (['archived','active'].includes(key)) return value ? 'Yes' : 'No';
   if (key.endsWith('_at')) return when(value);
   if (typeof value === 'object') return JSON.stringify(value);

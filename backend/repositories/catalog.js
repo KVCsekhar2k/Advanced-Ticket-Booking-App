@@ -10,7 +10,7 @@ export function listings({category = '', search = '', city = '', before = 214748
 export const listing = async (category,id) => (await query('SELECT * FROM listings WHERE id=? AND category=? AND archived=0',[id,category]))[0];
 export const cities = () => query('SELECT DISTINCT city FROM venues ORDER BY city LIMIT 200');
 export const venue = async id => (await query('SELECT * FROM venues WHERE id=?',[id]))[0];
-export const schedules = id => query(`SELECT s.id,s.starts_at,h.name AS hall,v.name AS venue,v.city
+export const schedules = id => query(`SELECT s.id,s.starts_at,s.ends_at,s.base_price,h.name AS hall,v.name AS venue,v.city
   FROM schedules s JOIN listings l ON l.id=s.listing_id JOIN halls h ON h.id=s.hall_id
   JOIN venues v ON v.id=h.venue_id WHERE l.archived=0 AND s.listing_id=? AND s.starts_at>UTC_TIMESTAMP(3)
   ORDER BY s.starts_at LIMIT 100`,[id]);

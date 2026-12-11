@@ -120,3 +120,4 @@ th { background: #f1f3f8; }
   header,footer,button,a { display: none !important; }
   .panel { border: none; }
 }
+.poster-preview { width: 80px; aspect-ratio: 2 / 3; object-fit: cover; margin-top: .75rem; border-radius: .45rem; }

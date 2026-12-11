@@ -28,33 +28,3 @@ export function useRequest(path,version = 0) {
   },[path,version]);
   return state.path === path ? state : {loading:!!path};
 }
-let checkoutScript;
-async function loadCheckout() {
-  if (window.Razorpay) return;
-  checkoutScript ??= new Promise((resolve,reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.onload = resolve;
-    script.onerror = () => {
-      checkoutScript = undefined;
-      reject(new Error('Could not load checkout'));
-    };
-    document.head.append(script);
-  });
-  return checkoutScript;
-}
-export async function checkout(path,body) {
-  await loadCheckout();
-  const order = await api(path,{method:'POST',body});
-  const result = await new Promise((resolve,reject) => {
-    const widget = new window.Razorpay({
-      key:order.key,amount:order.amount,currency:order.currency,order_id:order.orderId,name:'SeatBooking',
-      handler:resolve,modal:{ondismiss:() => reject(new Error('Checkout closed'))}
-    });
-    widget.on('payment.failed',() => reject(new Error('Payment failed')));
-    widget.open();
-  });
-  return api('/payments/verify',{method:'POST',body:{
-    orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature
-  }});
-}

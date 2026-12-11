@@ -1,11 +1,12 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {FiArrowRight,FiCalendar,FiFilm,FiMapPin,FiMusic,FiSearch,FiUser,FiCreditCard} from 'react-icons/fi';
+import {FiArrowRight,FiCalendar,FiFilm,FiMapPin,FiMusic,FiSearch,FiUser,FiCreditCard,FiHome} from 'react-icons/fi';
 import {io} from 'socket.io-client';
-import {api,checkout,money,useRequest,utc,when} from '../shared/client.js';
+import {api,money,useRequest,utc,when} from '../shared/client.js';
 import {AccountForm,Status} from '../shared/ui.jsx';
 import '../shared/style.css';
 import './hero.css';
+import './mobile.css';
 
 const types = {movies:'Telugu Movies',events:'Events',concerts:'Concerts'};
 const icons = {movies:FiFilm,events:FiCalendar,concerts:FiMusic};
@@ -49,6 +50,7 @@ function App() {
     <main className="shell">
       {notice && <p role="alert" className="error">{notice}</p>}
       {!category && <Explore city={city}/>}
+      {category === 'browse' && <Explore city={city} browse/>}
       {Object.hasOwn(types,category) && <Listing category={category} id={id} city={city} user={user}/>}
       {(category === 'login' || category === 'register') && <div className="account">
         <AccountForm register={category === 'register'} key={category} onDone={signedIn}/>
@@ -63,10 +65,27 @@ function App() {
             try { await api('/auth/logout',{method:'POST'}); signedIn(); } catch (error) { setNotice(error.message); }
           }}/>)}
     </main>
+    <MobileNav category={category} user={user}/>
     <footer className="shell"><a className="brand" href="#/">seatbooking<span>.</span></a><span>Movies, events and concerts</span></footer>
   </>;
 }
-function Explore({category,city}) {
+function MobileNav({category,user}) {
+  const links = [
+    ['','/','Home',FiHome],
+    ['browse','/browse','Explore',FiSearch],
+    ['bookings','/bookings','Tickets',FiCalendar],
+    ['wallet','/wallet','Wallet',FiCreditCard],
+    [user ? 'profile' : 'login',user ? '/profile' : '/login','Account',FiUser]
+  ];
+  return <nav className="mobile-nav" aria-label="Main navigation">
+    {links.map(([key,path,label,Icon]) => {
+      const active = key === 'browse' ? category === key || Object.hasOwn(types,category) :
+        key === 'bookings' ? category === key || category === 'checkout' : (category ?? '') === key;
+      return <a key={label} href={'#'+path} aria-current={active ? 'page' : undefined}><Icon aria-hidden="true"/><span>{label}</span></a>;
+    })}
+  </nav>;
+}
+function Explore({category,city,browse = false}) {
   const [search,setSearch] = useState('');
   const [term,setTerm] = useState('');
   const [before,setBefore] = useState('');
@@ -74,7 +93,7 @@ function Explore({category,city}) {
   const query = new URLSearchParams({search:term,city,...(before ? {before} : {})});
   const results = useRequest('/'+(category ?? 'search')+'?'+query);
   return <>
-    {!category && <section className="hero">
+    {!category && !browse && <section className="hero">
       <div className="hero-inner"><p className="eyebrow">Movies · Events · Concerts</p>
         <h1>Your next experience awaits.</h1>
         <p>Discover Telugu cinema, exciting events and unforgettable live concerts.</p>
@@ -119,7 +138,7 @@ function Listing({category,id,city,user}) {
     <h2>Showtimes</h2>
     <Status request={schedules} empty="No upcoming showtimes."/>
     <div className="actions">{schedules.data?.map(s => <button key={s.id} aria-pressed={show === s.id}
-      onClick={() => setShow(s.id)}>{when(s.starts_at)} · {s.venue}, {s.city}</button>)}</div>
+      onClick={() => setShow(s.id)}>{when(s.starts_at)} · {s.venue}, {s.city} · {money(s.base_price)}</button>)}</div>
     {show && <SeatMap key={show} show={show} user={user}/>}
   </div>;
 }
@@ -135,7 +154,7 @@ function SeatMap({show,user}) {
     const socket = io({transports:['websocket']});
     const reload = () => refresh(v => v+1);
     socket.on('connect',() => { socket.emit('schedule:join',show); reload(); });
-    for (const name of ['seats:locked','seats:released','seats:booked']) socket.on(name,reload);
+    for (const name of ['seats:locked','seats:released','seats:booked','seats:changed']) socket.on(name,reload);
     const poll = setInterval(reload,15000);
     return () => { clearInterval(poll); socket.disconnect(); };
   },[show]);
@@ -200,15 +219,15 @@ function Hold({id}) {
     {row.seats.length > 0 && <p>Seats {row.seats.map(seat => seat.row_label+seat.seat_number).join(', ')}</p>}
     <div className="split"><span>Total</span><strong>{money(row.total)}</strong></div>
     {wallet.data && <p>Wallet balance {money(wallet.data.balance)}</p>}
+    <small>Demo checkout uses simulated payments.</small>
     {error && <p role="alert" className="error">{error}</p>}
     <button className="primary" disabled={!active || busy} onClick={() => action(async () => {
       const booking = await api('/bookings/wallet-payment',{method:'POST',body:{reservationId:id}}); go('/bookings/'+booking.id);
     })}>Pay from wallet</button>
     <button disabled={!active || busy} onClick={() => action(async () => {
-      const result = await checkout('/payments/orders',{reservationId:id});
-      if (result.booking) go('/bookings/'+result.booking.id);
-      else go('/wallet');
-    })}>Pay online</button>
+      const booked = await api('/bookings/demo-payment',{method:'POST',body:{reservationId:id}});
+      go('/bookings/'+booked.id);
+    })}>Simulate payment</button>
     <button disabled={!active || busy} onClick={() => action(async () => {
       await api('/reservations/'+id,{method:'DELETE'}); go('/');
     })}>Release seats</button>
@@ -219,6 +238,7 @@ function Wallet() {
   const [offset,page] = useState(0);
   const [error,fail] = useState('');
   const [busy,setBusy] = useState(false);
+  const pending = useRef(null);
   const wallet = useRequest('/wallet',version);
   const ledger = useRequest('/wallet/transactions?offset='+offset,version);
   useEffect(() => {
@@ -232,10 +252,16 @@ function Wallet() {
         event.preventDefault();
         const amount = Math.round(Number(new FormData(event.currentTarget).get('amount'))*100);
         setBusy(true); fail('');
-        try { await checkout('/wallet/topups',{amount}); page(0); refresh(n => n+1); }
+        if (pending.current?.amount !== amount) pending.current = {amount,requestId:crypto.randomUUID()};
+        try {
+          await api('/wallet/topups',{method:'POST',body:pending.current});
+          pending.current = null;
+          page(0); refresh(n => n+1);
+        }
         catch (e) { fail(e.message); } finally { setBusy(false); }
       }}><label>Amount in rupees<input name="amount" type="number" min="1" max="10000" step="0.01" required/></label>
-        <button className="primary" disabled={busy}>Add money</button></form>
+        <button className="primary" disabled={busy}>Add demo money</button></form>
+      <small>Demo funds are for testing bookings.</small>
       {error && <p role="alert" className="error">{error}</p>}
     </div>
     <h2>Recent transactions</h2><Status request={ledger} empty="Your wallet activity will appear here."/>

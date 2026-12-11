@@ -10,8 +10,5 @@ export const config = z.object({
   HOLD_SECONDS: z.coerce.number().int().min(30).max(900).default(300),
   SESSION_HOURS: z.coerce.number().int().min(1).max(720).default(168),
   TRUST_PROXY: z.coerce.number().int().min(0).max(2).default(0),
-  RAZORPAY_KEY_ID: z.string().default(''),
-  RAZORPAY_KEY_SECRET: z.string().default(''),
-  RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
   METRICS_TOKEN: z.string().default('')
 }).parse(process.env);

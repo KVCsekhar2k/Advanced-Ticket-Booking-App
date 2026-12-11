@@ -10,7 +10,6 @@ import { config } from './config.js';
 import { db, query } from './repositories/db.js';
 import { expiring } from './repositories/booking.js';
 import { release } from './services/booking.js';
-import { reconcile } from './services/payments.js';
 import { findSession } from './services/auth.js';
 import { realtime } from './controllers/api.js';
 import { api } from './routes/api.js';
@@ -81,9 +80,8 @@ app.get('/metrics',async (req,res) => {
   if (!secret || header.length !== expected.length || !timingSafeEqual(header,expected)) return res.sendStatus(404);
   res.set('Content-Type',register.contentType).send(await register.metrics());
 });
-app.post('/api/payments/webhook',express.raw({type:'application/json',limit:'128kb'}),events.webhook);
 app.use('/api',limit(redis,'api',180),sameOrigin,express.json({limit:'64kb'}));
-app.use('/api/admin',adminRoutes(health));
+app.use('/api/admin',adminRoutes(health,events));
 app.use('/api',api(redis,events));
 app.use((_req,res) => res.status(404).json({error:'Endpoint not found'}));
 app.use(errors);
@@ -105,20 +103,11 @@ const timer = setInterval(async () => {
   }
 }, 3000);
 server.listen(config.API_PORT,'127.0.0.1',() => console.log('SeatBooking API on port '+config.API_PORT));
-const paymentTimer = setInterval(async () => {
-  try {
-    // A lease avoids redundant provider calls across replicas. Settlement is independently idempotent.
-    if (await redis.set('jobs:reconcile', 'active', {NX:true, EX:120})) await reconcile(events.settled);
-  } catch (error) {
-    console.error('Reconciliation job',error.code ?? error.name);
-  }
-},30000);
 let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
   clearInterval(timer);
-  clearInterval(paymentTimer);
   const deadline = setTimeout(() => process.exit(1),10000);
   deadline.unref();
   await io.close();

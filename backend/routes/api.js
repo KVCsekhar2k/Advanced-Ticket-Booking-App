@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { poster } from '../repositories/posters.js';
+import { requireFound } from '../services/errors.js';
 import * as c from '../controllers/api.js';
 import { auth, limit, validate } from '../middleware/http.js';
 
@@ -23,10 +25,14 @@ export function api(redis,events) {
   r.get('/users/profile',auth,c.profile);
   r.get('/users/notifications',auth,c.notifications);
   r.patch('/users/profile',auth,validate(z.object({name})),c.updateProfile);
+  r.get('/posters/:id',validate(z.object({id:z.string().regex(/^[a-f0-9]{64}$/)}),'params'),async (req,res) => {
+    const row = requireFound(await poster(req.input.params.id),'Poster not found');
+    res.set('Cache-Control','public, max-age=31536000, immutable').type(row.mime).send(row.content);
+  });
   r.get('/cities',c.cities);
-  r.get('/search',filters,c.list(redis,''));
+  r.get('/search',filters,c.list(''));
   for (const type of ['movies','events','concerts']) {
-    r.get('/'+type,filters,c.list(redis,type));
+    r.get('/'+type,filters,c.list(type));
     r.get('/'+type+'/:id',paramsId,c.detail(type));
   }
   r.get('/venues/:id',paramsId,c.venue);
@@ -44,8 +50,7 @@ export function api(redis,events) {
   r.get('/wallet',auth,c.wallet);
   r.get('/wallet/transactions',auth,offset,c.ledger);
   r.get('/wallet/transactions/:id',auth,paramsId,c.ledgerItem);
-  r.post('/wallet/topups',auth,limit(redis,'orders',15),validate(z.object({amount})),c.order);
-  r.post('/payments/orders',auth,limit(redis,'orders',15),validate(reservationId),c.order);
-  r.post('/payments/verify',auth,validate(z.object({orderId:z.string().max(80),paymentId:z.string().max(80),signature:z.string().length(64)})),events.verify);
+  r.post('/wallet/topups',auth,limit(redis,'demo-payments',15),validate(z.object({amount,requestId:z.uuid()})),events.topup);
+  r.post('/bookings/demo-payment',auth,limit(redis,'demo-payments',15),validate(reservationId),events.demoPay);
   return r;
 }

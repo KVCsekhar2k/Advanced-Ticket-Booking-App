@@ -16,7 +16,8 @@
     "test": "node --env-file-if-exists=.env --test tests/*.test.js",
     "db:demo": "node --env-file-if-exists=.env database/demo.js",
     "test:integration": "node --env-file-if-exists=.env --test tests/integration.test.js",
-    "test:browser": "node --env-file-if-exists=.env tests/browser.mjs"
+    "test:browser": "node --env-file-if-exists=.env tests/browser.mjs",
+    "db:sql": "node database/export.js"
   },
   "dependencies": {
     "@socket.io/redis-adapter": "^8.3.0",
@@ -29,6 +30,7 @@
     "react-dom": "^19.1.0",
     "react-icons": "^5.5.0",
     "redis": "^5.5.0",
+    "sharp": "^0.35.6",
     "socket.io": "^4.8.1",
     "socket.io-client": "^4.8.1",
     "zod": "^4.0.0"
