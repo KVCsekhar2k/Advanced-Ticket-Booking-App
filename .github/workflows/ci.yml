@@ -45,8 +45,8 @@ jobs:
           for port in 4000 4001 4002; do
             curl --fail --retry-all-errors --retry 10 --retry-delay 1 "http://127.0.0.1:$port/health/ready"
           done
-          curl --fail http://localhost:3000/
-          curl --fail http://localhost:3000/admin/
+          curl --silent --show-error --fail --retry-all-errors --retry 5 --retry-delay 1 http://localhost:3000/
+          curl --silent --show-error --fail --retry-all-errors --retry 5 --retry-delay 1 http://localhost:3000/admin/
       - run: npm test
       - name: Verify customer and admin in Chromium
         env:
