@@ -1,0 +1,9 @@
+.hero {
+  margin-top: 1.75rem; border-radius: 1.2rem; min-height: 385px; color: white; display: grid; align-items: center;
+  background: linear-gradient(90deg, #171321 1%, #201423e8 32%, #1d152466 74%),
+    #201423 url('/images/concerts.jpg') center 45% / cover;
+}
+.hero-inner { padding: clamp(1.5rem,5vw,4rem); max-width: 650px; }
+.hero h1 { font-size: clamp(2.6rem,5.7vw,4.6rem); margin: .4rem 0 1rem; }
+.hero p:not(.eyebrow) { color: #f4eef4; max-width: 29rem; }
+.hero .primary { margin-top: .7rem; }

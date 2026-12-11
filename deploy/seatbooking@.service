@@ -1,0 +1,23 @@
+[Unit]
+Description=SeatBooking API on port %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=seatbooking
+Group=seatbooking
+WorkingDirectory=/srv/seatbooking
+Environment=API_PORT=%i
+ExecStart=/usr/bin/node --env-file=/srv/seatbooking/.env backend/server.js
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

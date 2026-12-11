@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:['--no-sandbox']});
+const origin = process.env.PUBLIC_ORIGIN ?? 'http://localhost:3000';
+const failures = [];
+const monitor = page => page.on('pageerror',error => failures.push(error.message));
+try {
+  const page = await browser.newPage({viewport:{width:1440,height:900}});
+  monitor(page);
+  await page.goto(origin);
+  await page.getByRole('heading',{name:'Your next experience awaits.'}).waitFor();
+  assert.equal(await page.locator('.hero').evaluate(e => getComputedStyle(e).backgroundImage.includes('/images/concerts.jpg')),true);
+  await page.getByRole('link',{name:'Sign in'}).click();
+  await page.getByRole('link',{name:'New here? Create an account'}).click();
+  await page.getByLabel('Name').fill('Browser verification');
+  await page.getByLabel('Email').fill('browser-'+Date.now()+'@example.com');
+  await page.getByLabel('Password').fill('isolated-browser-password');
+  await page.getByRole('button',{name:'Create account'}).click();
+  await page.getByRole('link',{name:'My tickets'}).waitFor();
+  await page.getByRole('link',{name:/Monsoon Matinee/}).click();
+  await page.getByRole('button',{name:/SeatBooking Demo Hall/}).click();
+  await page.getByRole('button',{name:'Find seats together'}).click();
+  await page.getByText(/2 selected/).waitFor();
+  await page.getByRole('button',{name:'Hold seats'}).click();
+  await page.getByRole('heading',{name:'Complete your booking'}).waitFor();
+  await page.getByRole('button',{name:'Release seats'}).click();
+  await page.getByRole('heading',{name:'Your next experience awaits.'}).waitFor();
+  const mobile = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  monitor(mobile);
+  await mobile.goto(origin);
+  await mobile.getByRole('heading',{name:'Your next experience awaits.'}).waitFor();
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  const admin = await browser.newPage();
+  monitor(admin);
+  await admin.goto(origin+'/admin/');
+  await admin.getByLabel('Email').fill(process.env.BROWSER_ADMIN_EMAIL);
+  await admin.getByLabel('Password').fill(process.env.BROWSER_ADMIN_PASSWORD);
+  await admin.getByRole('button',{name:'Sign in'}).click();
+  await admin.getByRole('heading',{name:'Dashboard'}).waitFor();
+  await admin.getByRole('link',{name:'System health'}).click();
+  await admin.getByText('MySQL connected').waitFor();
+  await admin.getByText('Redis connected').waitFor();
+  assert.deepEqual(failures,[]);
+  console.log('Chromium customer, mobile, and admin flows passed.');
+} finally {
+  await browser.close();
+}

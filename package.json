@@ -1,0 +1,43 @@
+{
+  "name": "seatbooking",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env backend/server.js",
+    "db:migrate": "node --env-file-if-exists=.env database/migrate.js",
+    "db:admin": "node --env-file-if-exists=.env database/admin.js",
+    "dev:customer": "vite --config customer/vite.config.js",
+    "dev:admin": "vite --config admin/vite.config.js",
+    "build": "vite build --config customer/vite.config.js && vite build --config admin/vite.config.js",
+    "test": "node --env-file-if-exists=.env --test tests/*.test.js",
+    "db:demo": "node --env-file-if-exists=.env database/demo.js",
+    "test:integration": "node --env-file-if-exists=.env --test tests/integration.test.js",
+    "test:browser": "node --env-file-if-exists=.env tests/browser.mjs"
+  },
+  "dependencies": {
+    "@socket.io/redis-adapter": "^8.3.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "mysql2": "^3.14.0",
+    "prom-client": "^15.1.3",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-icons": "^5.5.0",
+    "redis": "^5.5.0",
+    "socket.io": "^4.8.1",
+    "socket.io-client": "^4.8.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "vite": "^7.3.0"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
+  }
+}

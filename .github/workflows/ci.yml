@@ -1,0 +1,67 @@
+name: SeatBooking CI
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    env:
+      NODE_ENV: test
+      PUBLIC_ORIGIN: http://localhost:3000
+      DB_URL: mysql://seatbooking:ci-password@127.0.0.1:3306/seatbooking_ci
+      REDIS_URL: redis://127.0.0.1:6379/0
+      TRUST_PROXY: 1
+      RUN_INTEGRATION: 1
+      TEST_API_PEERS: http://127.0.0.1:4000,http://127.0.0.1:4001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Start native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y redis-server nginx-light
+          sudo systemctl start mysql redis-server
+          sudo mysql -uroot -e 'SELECT 1' || sudo mysql -uroot -proot -e 'SELECT 1'
+          sql="CREATE DATABASE seatbooking_ci CHARACTER SET utf8mb4; CREATE USER 'seatbooking'@'127.0.0.1' IDENTIFIED BY 'ci-password'; GRANT ALL ON seatbooking_ci.* TO 'seatbooking'@'127.0.0.1';"
+          sudo mysql -uroot -e "$sql" || sudo mysql -uroot -proot -e "$sql"
+      - run: npm run db:migrate
+      - run: npm run db:migrate
+      - name: Start replicas and reverse proxy
+        run: |
+          mkdir -p logs
+          for port in 4000 4001 4002; do
+            API_PORT="$port" node backend/server.js > "logs/api-$port.log" 2>&1 &
+          done
+          deploy/run-local-nginx.sh > logs/nginx.log 2>&1 &
+          for port in 4000 4001 4002; do
+            curl --fail --retry-all-errors --retry 10 --retry-delay 1 "http://127.0.0.1:$port/health/ready"
+          done
+          curl --fail http://localhost:3000/
+          curl --fail http://localhost:3000/admin/
+      - run: npm test
+      - name: Verify customer and admin in Chromium
+        env:
+          ADMIN_EMAIL: browser-ci@example.com
+          ADMIN_PASSWORD: isolated-ci-admin-password
+          BROWSER_ADMIN_EMAIL: browser-ci@example.com
+          BROWSER_ADMIN_PASSWORD: isolated-ci-admin-password
+        run: |
+          npx playwright install --with-deps chromium
+          npm run db:admin
+          npm run db:demo
+          npm run test:browser
+      - if: failure()
+        run: cat logs/*.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seatbooking-frontends
+          path: dist/
